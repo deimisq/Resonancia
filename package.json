@@ -21,6 +21,7 @@
   "dependencies": {
     "@google/genai": "^3.6.1",
     "@gradio/client": "^2.8.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^13.4.0",
@@ -31,7 +32,8 @@
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "tsx": "^4.21.0",
-    "undici": "^8.13.1"
+    "undici": "^8.13.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

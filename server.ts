@@ -16,6 +16,7 @@ import {
   isSafeId,
   writeFileAtomic,
 } from "./server/userData.ts";
+import { mountMcp } from "./server/mcpServer.ts";
 import { assertSafePublicUrl, installOutboundGuard, safeFetchPublic } from "./server/netSafety.ts";
 import {
   GradioEndpointMeta,
@@ -48,6 +49,7 @@ const VAULT_SECRET = process.env.VAULT_SECRET || "";
 const USER_QUOTA_BYTES = (Number(process.env.USER_QUOTA_MB) || 300) * 1024 * 1024;
 
 const PORT = Number(process.env.PORT) || 3000;
+const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/+$/, "");
 // Behind a reverse proxy / tunnel set HOST=127.0.0.1 so only it can reach the app.
 const HOST = process.env.HOST || "0.0.0.0";
 const ALLOW_SERVER_FALLBACK_KEY = process.env.ALLOW_SERVER_FALLBACK_KEY === "true";
@@ -360,6 +362,8 @@ function buildVoiceConfig(voiceName: unknown): {
 async function startServer() {
   const app = express();
   app.disable("x-powered-by");
+  // The tunnel/reverse proxy connects over loopback; trust only it so req.ip is the real client IP.
+  app.set("trust proxy", "loopback");
 
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -733,13 +737,8 @@ async function startServer() {
     }
   );
 
-  app.post(
-    "/api/tts/generate",
-    requireVerifiedAuth,
-    userRateLimiter,
-    // 6MB so open-source mode can carry a 24kHz WAV reference sample; parsed only after auth
-    express.json({ limit: "6mb" }),
-    async (req: AuthenticatedRequest, res) => {
+  // Named so the MCP tools can call it in-process with a minimal fake req/res.
+  const ttsGenerateHandler = async (req: AuthenticatedRequest, res: Response) => {
       try {
         const {
           mode = "single",
@@ -1241,7 +1240,15 @@ async function startServer() {
           ...(parsed.retryAfterSeconds ? { retryAfterSeconds: parsed.retryAfterSeconds } : {}),
         });
       }
-    }
+  };
+
+  app.post(
+    "/api/tts/generate",
+    requireVerifiedAuth,
+    userRateLimiter,
+    // 6MB so open-source mode can carry a 24kHz WAV reference sample; parsed only after auth
+    express.json({ limit: "6mb" }),
+    ttsGenerateHandler
   );
 
   app.post(
@@ -1514,6 +1521,12 @@ async function startServer() {
     });
     res.json({ ok: true });
   });
+
+  if (VAULT_SECRET) {
+    mountMcp(app, { requireVerifiedAuth, consumeRateLimit, ttsGenerateHandler, dataDir: DATA_DIR, vaultSecret: VAULT_SECRET, publicUrl: PUBLIC_URL });
+  } else {
+    console.warn("[MCP] VAULT_SECRET no definido: el servidor MCP queda desactivado.");
+  }
 
   app.all("/api/*", (_req, res) => {
     res.status(404).json({ error: "Ruta de API no encontrada." });

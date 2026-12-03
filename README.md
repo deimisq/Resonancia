@@ -83,6 +83,7 @@ Este repo trae la configuración **pública** del proyecto de su autor en `fireb
 | `GEMINI_TTS_MODEL`, `GEMINI_TTS_LITE_MODEL`, `GEMINI_TEXT_MODEL` | ver `server.ts` | Sobrescribe los modelos de Gemini si Google los renombra |
 | `DATA_DIR` | `./data` | Carpeta de audios y ajustes cifrados de los usuarios (en el LXC: `/var/lib/resonancia`) |
 | `VAULT_SECRET` | — | Secreto para cifrar los ajustes de los usuarios (`openssl rand -hex 32`). Sin él, solo se sincronizan los audios, no las claves |
+| `PUBLIC_URL` | `http://localhost:PORT` | URL pública del servidor (emisor OAuth y enlaces de audio del conector MCP) |
 | `USER_QUOTA_MB` | `300` | Espacio de audio máximo por usuario |
 | `VITE_FIREBASE_*` | — | Sobrescriben la config web de Firebase (ver `.env.example`) |
 
@@ -163,3 +164,12 @@ Resonancia es gratuita y de código abierto. Si te resulta útil y quieres ayuda
 ## Contribuir y versiones
 
 Lee [CONTRIBUTING.md](CONTRIBUTING.md). El historial de cambios está en [VERSIONING.md](VERSIONING.md).
+
+## Conectar con Claude y ChatGPT (MCP)
+
+Resonancia expone un servidor MCP remoto con OAuth en `<PUBLIC_URL>/mcp` (herramientas `generate_speech` y `generate_dialogue`).
+
+- **Claude:** Settings → Connectors → Add custom connector → pega la URL.
+- **ChatGPT:** Settings → Apps & Connectors → Advanced → Developer mode → Create connector, con autenticación OAuth.
+
+Requisitos: `VAULT_SECRET` definido, `PUBLIC_URL` correcta, y que el usuario haya guardado su clave de Gemini con la sincronización entre dispositivos activada. El audio generado se sirve por enlace público no adivinable durante 24 h.
