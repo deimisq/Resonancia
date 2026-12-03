@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Instala o actualiza Resonancia en un LXC Debian/Ubuntu. Ejecutar como root (idempotente).
 #   bash install.sh            -> primera instalación o actualización
-# Variables opcionales: REPO, BRANCH
+# Variables opcionales: REPO, BRANCH, PUBLIC_URL (p. ej. PUBLIC_URL=https://tu-dominio bash install.sh)
 set -euo pipefail
 
 REPO="${REPO:-https://github.com/deimisq/Resonancia.git}"
@@ -53,6 +53,11 @@ fi
 # IMPORTANTE: respalda VAULT_SECRET y /var/lib/resonancia; sin el secreto, los ajustes guardados no se pueden descifrar.
 grep -q '^VAULT_SECRET=' "$ENVFILE" || echo "VAULT_SECRET=$(openssl rand -hex 32)" >> "$ENVFILE"
 grep -q '^DATA_DIR=' "$ENVFILE" || echo "DATA_DIR=/var/lib/resonancia" >> "$ENVFILE"
+# PUBLIC_URL (emisor OAuth/enlaces del conector MCP): se añade solo si la pasas como variable; si no, recordatorio.
+if ! grep -q '^PUBLIC_URL=' "$ENVFILE"; then
+  if [ -n "${PUBLIC_URL:-}" ]; then echo "PUBLIC_URL=$PUBLIC_URL" >> "$ENVFILE"
+  else echo "AVISO: añade PUBLIC_URL=https://tu-dominio a $ENVFILE para el conector MCP (OAuth)."; fi
+fi
 install -d -o resonancia -g resonancia -m 700 /var/lib/resonancia
 
 # 5. Servicio

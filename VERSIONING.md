@@ -1,5 +1,11 @@
 # Historial de Versiones — Resonancia
 
+## [1.6.0] - 2026-12-03 - Servidor MCP remoto con OAuth (Claude y ChatGPT)
+- **Conector MCP**: `<PUBLIC_URL>/mcp` (Streamable HTTP, sin estado, solo `POST`) con las herramientas `generate_speech` y `generate_dialogue`; usan la clave de Gemini del usuario guardada en la nube cifrada. Devuelve un enlace de descarga (`/mcp/audio/<id>.wav`, 24 h) y el audio en línea si pesa menos de ~4 MB.
+- **OAuth 2.1**: servidor de autorización propio (metadatos `.well-known`, registro dinámico de clientes, PKCE S256, `/token` con refresh rotativo, `/revoke`) y página de consentimiento `/oauth/consent` con inicio de sesión de Google.
+- **Servidor**: nueva variable `PUBLIC_URL`; `trust proxy` en `loopback` para ver la IP real tras el túnel; dependencias `@modelcontextprotocol/sdk` y `zod`; tests en `server/mcpOAuth.test.ts`.
+- **Documentación**: README, SECURITY.md, `.env.example` e `install.sh` (recordatorio de `PUBLIC_URL`).
+
 ## [1.5.0] - Sincronización entre dispositivos y apoyo al creador
 - **Audios en la nube**: cada toma generada se copia al servidor (`/api/takes/:id/audio`) y se recupera en otros dispositivos; cuota por usuario configurable.
 - **Ajustes de API persistentes**: claves de Gemini/Hugging Face/endpoint y configuración Open-Source se guardan cifradas (AES-256-GCM) y se restauran al iniciar sesión; casilla para no recordarlas.
