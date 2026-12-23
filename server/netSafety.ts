@@ -1,7 +1,7 @@
 import dns from "dns/promises";
 import dnsCb from "dns";
 import net from "net";
-import { Agent, setGlobalDispatcher } from "undici";
+import { Agent, buildConnector, setGlobalDispatcher } from "undici";
 
 export function isPrivateOrReservedIpv4(ip: string): boolean {
   const parts = ip.split(".").map((n) => Number(n));
@@ -165,7 +165,19 @@ export function safeLookup(
   });
 }
 
-// Applies safeLookup to every outbound fetch in the process, including @gradio/client's.
+// Guards every outbound fetch in the process, including redirects followed by @gradio/client.
 export function installOutboundGuard(): void {
-  setGlobalDispatcher(new Agent({ connect: { lookup: safeLookup as never } }));
+  const connect = buildConnector({ lookup: safeLookup as never });
+  setGlobalDispatcher(
+    new Agent({
+      connect(opts, callback) {
+        // Node skips the lookup hook when the host is already an IP.
+        const host = opts.hostname.replace(/^\[|\]$/g, "");
+        if (net.isIP(host) && isPrivateOrReservedIp(host)) {
+          return callback(new Error("Dirección IP no permitida."), null);
+        }
+        connect(opts, callback);
+      },
+    })
+  );
 }

@@ -2,8 +2,9 @@
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
-import express, { ErrorRequestHandler, Express, NextFunction, Request, RequestHandler, Response } from "express";
+import express, { ErrorRequestHandler, Express, Request, RequestHandler, Response } from "express";
 import { z } from "zod";
+import { asyncRoute } from "./asyncRoute.ts";
 import { dialogueBody, dialogueShape, generateForUser, speechBody, speechShape, SynthDeps, VOICES } from "./synth.ts";
 import { writeFileAtomic } from "./userData.ts";
 
@@ -103,11 +104,6 @@ export class ApiKeyStore {
   }
 }
 
-// Express 4 ignores rejected promises.
-const safe = (fn: (req: any, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler => (req, res, next) => {
-  fn(req, res, next).catch(next);
-};
-
 // Body-parser errors and anything passed to next() end as JSON.
 const onError: ErrorRequestHandler = (err, req, res, _next) => {
   const status = Number(err?.status) >= 400 && Number(err?.status) < 500 ? Number(err.status) : 500;
@@ -151,23 +147,23 @@ export function mountPublicApi(app: Express, d: Deps): void {
 
   // ---- Key management (signed-in web users) ----
   const user = [d.requireVerifiedAuth, d.userRateLimiter];
-  app.get("/api/api-keys", user, safe(async (req, res) => {
+  app.get("/api/api-keys", user, asyncRoute(async (req, res) => {
     res.json({ keys: await store.list(req.authUser.uid) });
   }), onError);
-  app.post("/api/api-keys", user, express.json({ limit: "4kb" }), safe(async (req, res) => {
+  app.post("/api/api-keys", user, express.json({ limit: "4kb" }), asyncRoute(async (req, res) => {
     const body = parse(nameSchema, req, res);
     if (!body) return;
     const created = await store.create(req.authUser.uid, body.name);
     if (!created) return res.status(409).json({ error: `Máximo ${MAX_KEYS_PER_USER} claves de API. Revoca una para crear otra.` });
     res.status(201).set("Cache-Control", "no-store").json(created);
   }), onError);
-  app.delete("/api/api-keys/:id", user, safe(async (req, res) => {
+  app.delete("/api/api-keys/:id", user, asyncRoute(async (req, res) => {
     if (!(await store.revoke(req.authUser.uid, req.params.id))) return res.status(404).json({ error: "Clave no encontrada." });
     res.json({ ok: true });
   }), onError);
 
   // ---- Public API (API key only) ----
-  const apiKey = safe(async (req, res, next) => {
+  const apiKey = asyncRoute(async (req, res, next) => {
     const key = /^Bearer (\S+)$/i.exec(req.header("authorization") || "")?.[1];
     const uid = key && (await store.verify(key));
     if (!uid) return res.status(401).set("WWW-Authenticate", "Bearer").json({ error: "Clave de API inválida o ausente." });
@@ -176,7 +172,7 @@ export function mountPublicApi(app: Express, d: Deps): void {
   });
 
   const generate = <T>(schema: z.ZodType<T>, toBody: (input: T) => Record<string, unknown>) =>
-    safe(async (req, res) => {
+    asyncRoute(async (req, res) => {
       const input = parse(schema, req, res);
       if (!input) return;
       const { status, body } = await generateForUser(d, res.locals.uid, toBody(input));
