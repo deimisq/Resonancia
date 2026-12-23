@@ -142,7 +142,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
           <span>
-            Tu clave nunca se guarda en Firestore ni en servidores externos: permanece aislada en la sesión actual de tu navegador y se envía cifrada por HTTPS solo cuando generas un audio.
+            Tu clave viaja por HTTPS y nunca se guarda en Firestore. Si marcas <strong>Recordar en todos mis dispositivos</strong>, se guarda cifrada en el servidor, y también la usan la API y el conector MCP. Si no, queda solo en esta sesión del navegador.
           </span>
         </div>
 
@@ -228,7 +228,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Eliminar de esta sesión</span>
+                <span>Eliminar clave</span>
               </button>
             ) : (
               <span />

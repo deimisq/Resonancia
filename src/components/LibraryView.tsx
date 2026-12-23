@@ -111,7 +111,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             Biblioteca de tomas
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tu historial de guiones se sincroniza con tu cuenta y los archivos WAV se conservan localmente en este navegador.
+            Tus guiones y audios se guardan en este navegador y se sincronizan con tu cuenta para usarlos en otros dispositivos.
           </p>
         </div>
 
