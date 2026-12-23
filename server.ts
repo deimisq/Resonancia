@@ -16,6 +16,7 @@ import {
   isSafeId,
   writeFileAtomic,
 } from "./server/userData.ts";
+import { asyncRoute } from "./server/asyncRoute.ts";
 import { mountMcp } from "./server/mcpServer.ts";
 import { mountPublicApi } from "./server/publicApi.ts";
 import { assertSafePublicUrl, installOutboundGuard, safeFetchPublic } from "./server/netSafety.ts";
@@ -217,6 +218,9 @@ function resolveUserGeminiKey(req: Request): string {
   throw new Error("MISSING_USER_API_KEY");
 }
 
+// Per attempt. Timeouts are not retried by withRetry.
+const GEMINI_TIMEOUT_MS = 180_000;
+
 function getAiClient(apiKey: string, apiVersion?: string): GoogleGenAI {
   if (!apiKey) {
     throw new Error("MISSING_USER_API_KEY");
@@ -225,6 +229,7 @@ function getAiClient(apiKey: string, apiVersion?: string): GoogleGenAI {
     apiKey,
     ...(apiVersion ? { apiVersion } : {}),
     httpOptions: {
+      timeout: GEMINI_TIMEOUT_MS,
       headers: {
         "User-Agent": "resonancia-studio",
       },
@@ -285,6 +290,11 @@ function parseErrorResponse(error: unknown): {
           "La clave API debe tener al menos 20 caracteres sin espacios ni saltos de línea.",
       };
     }
+  }
+
+  // The Gemini SDK aborts on timeout; AbortSignal.timeout() raises TimeoutError.
+  if (["AbortError", "TimeoutError"].includes((error as { name?: string })?.name || "")) {
+    return { status: 504, message: "Gemini tardó demasiado en responder. Inténtalo de nuevo o usa un texto más corto." };
   }
 
   const errObj = error as { status?: number; message?: string };
@@ -711,6 +721,7 @@ async function startServer() {
             headers: {
               "x-goog-api-key": apiKey,
             },
+            signal: AbortSignal.timeout(15_000),
           }
         );
 
@@ -1434,7 +1445,7 @@ async function startServer() {
     requireVerifiedAuth,
     userRateLimiter,
     express.json({ limit: "25mb" }),
-    async (req: AuthenticatedRequest, res) => {
+    asyncRoute(async (req: AuthenticatedRequest, res) => {
       const uid = req.authUser!.uid;
       const id = req.params.id;
       const { audioBase64, mimeType, dialogueData } = (req.body || {}) as {
@@ -1466,7 +1477,7 @@ async function startServer() {
       }
       await writeFileAtomic(file, content);
       res.json({ ok: true });
-    }
+    })
   );
 
   app.get("/api/takes/:id/audio", requireVerifiedAuth, userRateLimiter, async (req: AuthenticatedRequest, res) => {
@@ -1479,14 +1490,14 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/takes/:id/audio", requireVerifiedAuth, userRateLimiter, async (req: AuthenticatedRequest, res) => {
+  app.delete("/api/takes/:id/audio", requireVerifiedAuth, userRateLimiter, asyncRoute(async (req: AuthenticatedRequest, res) => {
     const uid = req.authUser!.uid;
     if (!isSafeId(uid) || !isSafeId(req.params.id)) return void res.status(400).json({ error: "Identificador inválido." });
     await fsp.unlink(takeFile(uid, req.params.id)).catch((e) => {
       if (!isMissing(e)) throw e;
     });
     res.json({ ok: true });
-  });
+  }));
 
   const requireVault = (res: Response): boolean => {
     if (VAULT_SECRET) return true;
@@ -1505,7 +1516,7 @@ async function startServer() {
     }
   });
 
-  app.put("/api/vault", requireVerifiedAuth, userRateLimiter, express.json({ limit: "64kb" }), async (req: AuthenticatedRequest, res) => {
+  app.put("/api/vault", requireVerifiedAuth, userRateLimiter, express.json({ limit: "64kb" }), asyncRoute(async (req: AuthenticatedRequest, res) => {
     const uid = req.authUser!.uid;
     if (!requireVault(res)) return;
     const data = (req.body as { data?: unknown } | undefined)?.data;
@@ -1514,14 +1525,14 @@ async function startServer() {
     }
     await writeFileAtomic(vaultFile(uid), encryptVault(VAULT_SECRET, uid, data));
     res.json({ ok: true });
-  });
+  }));
 
-  app.delete("/api/vault", requireVerifiedAuth, userRateLimiter, async (req: AuthenticatedRequest, res) => {
+  app.delete("/api/vault", requireVerifiedAuth, userRateLimiter, asyncRoute(async (req: AuthenticatedRequest, res) => {
     await fsp.unlink(vaultFile(req.authUser!.uid)).catch((e) => {
       if (!isMissing(e)) throw e;
     });
     res.json({ ok: true });
-  });
+  }));
 
   if (VAULT_SECRET) {
     mountMcp(app, { requireVerifiedAuth, consumeRateLimit, ttsGenerateHandler, dataDir: DATA_DIR, vaultSecret: VAULT_SECRET, publicUrl: PUBLIC_URL });
@@ -1541,9 +1552,13 @@ async function startServer() {
       const status =
         typeof (err as { status?: number })?.status === "number"
           ? (err as { status: number }).status
-          : 400;
+          : 500;
+      if (res.headersSent) return next(err);
       res.status(status).json({
-        error: "Solicitud inválida al servidor. Verifica los datos enviados.",
+        error:
+          status >= 500
+            ? "Error interno del servidor. Inténtalo de nuevo."
+            : "Solicitud inválida al servidor. Verifica los datos enviados.",
       });
       return;
     }

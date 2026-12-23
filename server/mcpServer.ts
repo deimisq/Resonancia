@@ -6,6 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/sdk/server/auth/router.js";
 import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
+import { asyncRoute } from "./asyncRoute.ts";
 import { McpOAuthProvider, registerRateLimit } from "./mcpOAuth.ts";
 import { dialogueBody, dialogueShape, generateForUser, speechBody, speechShape, SynthDeps } from "./synth.ts";
 
@@ -52,11 +53,11 @@ export function mountMcp(app: Express, d: Deps): void {
   });
 
   const json = express.json({ limit: "4kb" });
-  app.get("/api/oauth/request/:id", d.requireVerifiedAuth, async (req, res) => {
+  app.get("/api/oauth/request/:id", d.requireVerifiedAuth, asyncRoute(async (req, res) => {
     const info = await provider.getPendingRequest(String(req.params.id));
     if (!info) { res.status(404).json({ error: "La solicitud expiró. Vuelve a conectar desde tu aplicación." }); return; }
     res.json(info);
-  });
+  }));
   for (const action of ["approve", "deny"] as const) {
     app.post(`/api/oauth/${action}`, d.requireVerifiedAuth, json, (req: any, res) => {
       const id = String(req.body?.req || "");

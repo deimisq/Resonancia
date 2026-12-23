@@ -1,5 +1,10 @@
 # Historial de Versiones — Resonancia
 
+## [1.7.1] - 2026-12-23 - Endurecimiento del servidor
+- **Anti-SSRF**: el guard de salida también bloquea IPs privadas literales; antes, un endpoint Gradio externo podía redirigir al servidor hacia la red local.
+- **Estabilidad**: un fallo de disco al guardar o borrar audios y ajustes responde `500` en vez de detener el proceso.
+- **Tiempo máximo en Gemini**: cada intento se corta a los 3 minutos y responde `504`; la validación de la clave, a los 15 segundos.
+
 ## [1.7.0] - 2026-12-23 - API REST pública con claves API
 - **API REST**: `GET /api/v1/voices`, `POST /api/v1/speech` y `POST /api/v1/dialogue` con `Authorization: Bearer rsn_...`; responden el WAV directamente y usan la clave de Gemini del usuario guardada en la nube cifrada.
 - **Claves API**: se crean y revocan desde el nuevo botón *Acceso API* (máximo 10 por usuario); el servidor solo guarda su hash SHA-256.

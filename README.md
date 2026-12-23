@@ -14,7 +14,7 @@
   <a href="https://github.com/sponsors/deimisq"><img alt="Apoyar en GitHub Sponsors" src="https://img.shields.io/badge/%E2%99%A5-Apoyar%20el%20proyecto-ea4aaa.svg"></a>
   <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-blue.svg"></a>
   <img alt="Node 22+" src="https://img.shields.io/badge/node-22%2B-339933.svg">
-  <img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-1.7.0-4f46e5.svg">
+  <img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-1.7.1-4f46e5.svg">
 </p>
 
 ---
