@@ -4,6 +4,7 @@ import {
   Cpu,
   Heart,
   KeyRound,
+  Terminal,
   Loader2,
   LogIn,
   LogOut,
@@ -88,6 +89,7 @@ const BatchPhrasesWorkspace = lazy(() => import("./components/BatchPhrasesWorksp
 const LibraryView = lazy(() => import("./components/LibraryView").then((m) => ({ default: m.LibraryView })));
 const ExpressiveGuide = lazy(() => import("./components/ExpressiveGuide").then((m) => ({ default: m.ExpressiveGuide })));
 const ApiKeyModal = lazy(() => import("./components/ApiKeyModal").then((m) => ({ default: m.ApiKeyModal })));
+const ApiAccessModal = lazy(() => import("./components/ApiAccessModal").then((m) => ({ default: m.ApiAccessModal })));
 const PersonalVoiceRecorderModal = lazy(() => import("./components/PersonalVoiceRecorderModal").then((m) => ({ default: m.PersonalVoiceRecorderModal })));
 const OpenSourceConfigModal = lazy(() => import("./components/OpenSourceConfigModal").then((m) => ({ default: m.OpenSourceConfigModal })));
 
@@ -174,6 +176,7 @@ export default function App() {
     DEFAULT_OPENSOURCE_CONFIG
   );
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
+  const [isApiAccessModalOpen, setIsApiAccessModalOpen] = useState<boolean>(false);
   const [isOpenSourceModalOpen, setIsOpenSourceModalOpen] = useState<boolean>(false);
   const [isVoiceRecorderOpen, setIsVoiceRecorderOpen] = useState<boolean>(false);
 
@@ -1932,6 +1935,15 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => setIsApiAccessModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span>Acceso API</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleSignOut}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               >
@@ -2363,6 +2375,14 @@ export default function App() {
             onSaveApiKey={handleSaveApiKey}
             onClearApiKey={handleClearApiKey}
             getIdToken={() => user.getIdToken()}
+          />
+
+          <ApiAccessModal
+            key={`api-${user.uid}-${isApiAccessModalOpen}`}
+            isOpen={isApiAccessModalOpen}
+            onClose={() => setIsApiAccessModalOpen(false)}
+            user={user}
+            hasSyncedKey={Boolean(userApiKey) && isSyncOn(user.uid)}
           />
 
           <OpenSourceConfigModal

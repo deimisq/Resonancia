@@ -1,5 +1,10 @@
 # Historial de Versiones — Resonancia
 
+## [1.7.0] - 2026-12-23 - API REST pública con claves API
+- **API REST**: `GET /api/v1/voices`, `POST /api/v1/speech` y `POST /api/v1/dialogue` con `Authorization: Bearer rsn_...`; responden el WAV directamente y usan la clave de Gemini del usuario guardada en la nube cifrada.
+- **Claves API**: se crean y revocan desde el nuevo botón *Acceso API* (máximo 10 por usuario); el servidor solo guarda su hash SHA-256.
+- **Documentación**: README (sección *API REST* y corrección del límite de `generate_dialogue` a 40 líneas), SECURITY.md y `.env.example`.
+
 ## [1.6.0] - 2026-12-03 - Servidor MCP remoto con OAuth (Claude y ChatGPT)
 - **Conector MCP**: `<PUBLIC_URL>/mcp` (Streamable HTTP, sin estado, solo `POST`) con las herramientas `generate_speech` y `generate_dialogue`; usan la clave de Gemini del usuario guardada en la nube cifrada. Devuelve un enlace de descarga (`/mcp/audio/<id>.wav`, 24 h) y el audio en línea si pesa menos de ~4 MB.
 - **OAuth 2.1**: servidor de autorización propio (metadatos `.well-known`, registro dinámico de clientes, PKCE S256, `/token` con refresh rotativo, `/revoke`) y página de consentimiento `/oauth/consent` con inicio de sesión de Google.
