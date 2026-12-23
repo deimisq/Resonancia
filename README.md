@@ -14,7 +14,7 @@
   <a href="https://github.com/sponsors/deimisq"><img alt="Apoyar en GitHub Sponsors" src="https://img.shields.io/badge/%E2%99%A5-Apoyar%20el%20proyecto-ea4aaa.svg"></a>
   <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-blue.svg"></a>
   <img alt="Node 22+" src="https://img.shields.io/badge/node-22%2B-339933.svg">
-  <img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-1.6.0-4f46e5.svg">
+  <img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-1.7.0-4f46e5.svg">
 </p>
 
 ---
@@ -43,6 +43,7 @@ Hay una instancia pública en **<https://resonancia.sentrait.com.uy>**:
   - *Gemini Voices API*: con frase de consentimiento grabada (requiere clave Gemini de pago, Tier 1+).
 - **Reproductor con forma de onda**, velocidad ajustable y descarga.
 - **Conector MCP (Claude y ChatGPT)**: genera locuciones y diálogos desde el chat con `<PUBLIC_URL>/mcp` y autenticación OAuth 2.1 (ver [Conectar con Claude y ChatGPT](#conectar-con-claude-y-chatgpt-mcp)).
+- **API REST**: genera audio desde otros sistemas con claves API revocables (ver [API REST](#api-rest)).
 - **Sincronización entre dispositivos**: biblioteca (Firestore), **audios generados** y **ajustes de API** (claves y motores) disponibles en cualquier PC donde inicies sesión; con caché local en IndexedDB.
 
 ## Inicio rápido (local)
@@ -83,7 +84,7 @@ Este repo trae la configuración **pública** del proyecto de su autor en `fireb
 | `GEMINI_API_KEY` | — | Solo si el anterior es `true` |
 | `GEMINI_TTS_MODEL`, `GEMINI_TTS_LITE_MODEL`, `GEMINI_TEXT_MODEL` | ver `server.ts` | Sobrescribe los modelos de Gemini si Google los renombra |
 | `DATA_DIR` | `./data` | Carpeta de audios y ajustes cifrados de los usuarios (en el LXC: `/var/lib/resonancia`) |
-| `VAULT_SECRET` | — | Secreto para cifrar los ajustes de los usuarios (`openssl rand -hex 32`). Sin él, solo se sincronizan los audios, no las claves, y el conector MCP queda desactivado. También firma los tokens de acceso OAuth |
+| `VAULT_SECRET` | — | Secreto para cifrar los ajustes de los usuarios (`openssl rand -hex 32`). Sin él, solo se sincronizan los audios, no las claves, y el conector MCP y la API REST quedan desactivados. También firma los tokens de acceso OAuth |
 | `PUBLIC_URL` | `http://localhost:PORT` | URL pública del servidor, sin barra final (emisor OAuth y enlaces de audio del conector MCP). En producción debe ser tu dominio `https` |
 | `USER_QUOTA_MB` | `300` | Espacio de audio máximo por usuario |
 | `VITE_FIREBASE_*` | — | Sobrescriben la config web de Firebase (ver `.env.example`) |
@@ -125,13 +126,14 @@ Servidor Express (server.ts)
   ├── Proxy a Gemini TTS y a motores Open-Source (Gradio / REST)
   ├── Nube del usuario en disco (DATA_DIR): audios + ajustes cifrados con AES-256-GCM
   ├── Servidor MCP (/mcp) + servidor de autorización OAuth 2.1 (si hay VAULT_SECRET)
+  ├── API REST (/api/v1) con claves API revocables (si hay VAULT_SECRET)
   └── Sirve el frontend compilado (dist/) en producción
 ```
 
 ```
 src/            Frontend (App.tsx, components/, lib/, types/)
 server.ts       API Express y rutas
-server/         Helpers del servidor: netSafety.ts (anti-SSRF), wav.ts, openSource.ts, userData.ts (nube/cifrado), mcpServer.ts y mcpOAuth.ts (conector MCP y OAuth) + tests
+server/         Helpers del servidor: netSafety.ts (anti-SSRF), wav.ts, openSource.ts, userData.ts (nube/cifrado), mcpServer.ts y mcpOAuth.ts (conector MCP y OAuth), publicApi.ts (API REST) y synth.ts (síntesis compartida) + tests
 deploy/         Instalador y unidad systemd
 public/         Logo, iconos, manifest e imagen para compartir
 firestore.rules Reglas de seguridad de Firestore
@@ -183,8 +185,110 @@ Al conectar se abre la página de consentimiento (`/oauth/consent`): inicia sesi
 
 **Herramientas**
 - `generate_speech`: `text` (hasta 5000 caracteres), `voice` (`Kore`, `Zephyr`, `Puck`, `Charon`, `Fenrir`), `style` opcional y `lite` opcional.
-- `generate_dialogue`: `speakers` (1 a 8) y `lines` (1 a 200).
+- `generate_dialogue`: `speakers` (1 a 8) y `lines` (1 a 40, de hasta 2500 caracteres cada una).
 
 **Salida y límites**: devuelve un enlace de descarga `<PUBLIC_URL>/mcp/audio/<id>.wav` válido 24 h (id aleatorio no adivinable, pero accesible sin sesión para quien tenga el enlace) y, si pesa menos de ~4 MB, el audio en línea. Comparte el límite de peticiones por usuario del resto de la API. El token de acceso dura 1 h y se renueva con un refresh token de 30 días (rotativo).
 
 **Endpoints OAuth**: `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`, `/register` (registro dinámico, 30/hora por IP), `/authorize` (PKCE S256), `/token` y `/revoke`. Detrás de un proxy, el servidor usa `trust proxy: loopback`, así que el proxy/túnel debe conectar desde la propia máquina.
+
+## API REST
+
+Para que otros sistemas generen audio. Está pensada para usarse **de servidor a servidor** (no envía cabeceras CORS). Base: `<PUBLIC_URL>/api/v1`.
+
+**Requisitos**
+- `VAULT_SECRET` definido en el servidor (si no, la API responde 404).
+- Tu clave de Gemini guardada en Resonancia con *Recordar en todos mis dispositivos* activado: la API usa esa copia cifrada.
+
+**Crear y revocar claves**: inicia sesión, pulsa **Acceso API**, pon un nombre y crea la clave (`rsn_...`). Se muestra **una sola vez**. Puedes tener hasta 10; al revocar una, deja de funcionar de inmediato.
+
+### Endpoints
+
+Todos requieren `Authorization: Bearer rsn_...`.
+
+| Método y ruta | Cuerpo JSON | Respuesta |
+|---|---|---|
+| `GET /api/v1/voices` | — | `{"voices":["Kore","Zephyr","Puck","Charon","Fenrir"]}` |
+| `POST /api/v1/speech` | `text` (1 a 5000), `voice` (opcional, por defecto `Kore`), `style` (opcional, máx. 500), `lite` (opcional, booleano) | Audio WAV |
+| `POST /api/v1/dialogue` | `speakers` (1 a 8: `speaker` de 1 a 40 caracteres y único, `voice`, `style` opcional de máx. 500) y `lines` (1 a 40: `speaker` declarado y `text` de 1 a 2500); 15000 caracteres de texto en total | Audio WAV |
+
+Las respuestas correctas son `200` con los bytes `audio/wav` en el cuerpo y la duración en la cabecera `X-Audio-Duration-Seconds`. Los campos desconocidos se rechazan.
+
+### Ejemplos con curl
+
+```bash
+export RESONANCIA_API_KEY="rsn_..."
+BASE="https://resonancia.sentrait.com.uy/api/v1"
+
+curl --fail-with-body "$BASE/speech" \
+  -H "Authorization: Bearer $RESONANCIA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Hola desde la API","voice":"Kore","style":"Tono alegre"}' \
+  -o voz.wav
+
+curl --fail-with-body "$BASE/dialogue" \
+  -H "Authorization: Bearer $RESONANCIA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"speakers":[{"speaker":"Ana","voice":"Kore"},{"speaker":"Luis","voice":"Puck"}],
+       "lines":[{"speaker":"Ana","text":"¿Listo?"},{"speaker":"Luis","text":"Listo."}]}' \
+  -o dialogo.wav
+```
+
+Si la petición falla, el archivo de salida contiene el JSON del error.
+
+### Node 22+
+
+```js
+import { writeFile } from "node:fs/promises";
+
+const res = await fetch("https://resonancia.sentrait.com.uy/api/v1/speech", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.RESONANCIA_API_KEY}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({ text: "Hola desde Node" }),
+});
+if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+await writeFile("voz.wav", Buffer.from(await res.arrayBuffer()));
+```
+
+### Python (con `requests`)
+
+```python
+import os
+import requests
+
+res = requests.post(
+    "https://resonancia.sentrait.com.uy/api/v1/speech",
+    headers={"Authorization": f"Bearer {os.environ['RESONANCIA_API_KEY']}"},
+    json={"text": "Hola desde Python"},
+    timeout=300,
+)
+if not res.ok:
+    raise RuntimeError(f"{res.status_code}: {res.text}")
+with open("voz.wav", "wb") as f:
+    f.write(res.content)
+```
+
+### Errores
+
+Se devuelven como JSON `{"error": "...", "retryAfterSeconds": 30}` (`retryAfterSeconds` solo cuando aplica).
+
+| Código | Motivo |
+|---|---|
+| `400` | Datos no válidos o campos desconocidos |
+| `401` | Clave ausente, no válida o revocada |
+| `404` | API desactivada en el servidor (falta `VAULT_SECRET`) |
+| `409` | No hay una clave de Gemini sincronizada |
+| `429` | Límite alcanzado; espera lo que indique la cabecera `Retry-After` |
+| `5xx` | Falló la generación |
+
+### Límites
+
+45 peticiones por minuto por usuario, compartidas entre la web, el conector MCP y la API. Un diálogo largo con 3 o más voces se genera por fragmentos y consume varias.
+
+### Seguridad
+
+- Guarda la clave en una variable de entorno o un gestor de secretos; nunca en código de navegador, apps móviles ni repositorios.
+- Usa una clave distinta por sistema y revoca las que no uses: no caducan.
+- Llama siempre por HTTPS. Más detalles en [SECURITY.md](SECURITY.md).

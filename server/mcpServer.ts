@@ -6,22 +6,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/sdk/server/auth/router.js";
 import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
-import { z } from "zod";
 import { McpOAuthProvider, registerRateLimit } from "./mcpOAuth.ts";
-import { decryptVault } from "./userData.ts";
+import { dialogueBody, dialogueShape, generateForUser, speechBody, speechShape, SynthDeps } from "./synth.ts";
 
-type TtsHandler = (req: any, res: any) => Promise<void>;
-interface Deps {
+interface Deps extends SynthDeps {
   requireVerifiedAuth: RequestHandler;
-  consumeRateLimit: (uid: string, cost?: number) => boolean;
-  ttsGenerateHandler: TtsHandler;
-  dataDir: string;
-  vaultSecret: string;
   publicUrl: string;
 }
 
-const VOICES = ["Kore", "Zephyr", "Puck", "Charon", "Fenrir"] as const;
-const NO_KEY = "No hay clave de Gemini sincronizada. Abre Resonancia, guarda tu clave y activa la sincronización entre dispositivos.";
 const AUDIO_ID_RE = /^[A-Za-z0-9_-]{32}$/;
 const AUDIO_TTL_MS = 24 * 3600_000;
 const INLINE_MAX_B64 = 4_000_000;
@@ -91,20 +83,8 @@ export function mountMcp(app: Express, d: Deps): void {
   // ---- Tools ----
   async function synth(uid: string, body: Record<string, unknown>) {
     const err = (text: string) => ({ isError: true as const, content: [{ type: "text" as const, text }] });
-    if (!d.consumeRateLimit(uid)) return err("Demasiadas solicitudes. Espera unos segundos.");
-    let geminiKey: string | undefined;
-    try {
-      geminiKey = (decryptVault(d.vaultSecret, uid, await fsp.readFile(path.join(d.dataDir, "vault", `${uid}.json`), "utf8")) as { geminiKey?: string }).geminiKey;
-    } catch { /* no vault yet */ }
-    if (!geminiKey) return err(NO_KEY);
-
-    const result = await new Promise<{ status: number; body: any }>((resolve) => {
-      let status = 200;
-      const fakeRes = { status(n: number) { status = n; return fakeRes; }, json(b: unknown) { resolve({ status, body: b }); return fakeRes; } };
-      const fakeReq = { body, authUser: { uid, email: "" }, header: (n: string) => (n.toLowerCase() === "x-gemini-key" ? geminiKey : undefined) };
-      d.ttsGenerateHandler(fakeReq, fakeRes).catch(() => resolve({ status: 500, body: { error: "Error interno al generar el audio." } }));
-    });
-    if (result.status >= 400 || !result.body?.audioBase64) return err(result.body?.error || "No se pudo generar el audio.");
+    const result = await generateForUser(d, uid, body);
+    if (result.status >= 400) return err(result.body?.error || "No se pudo generar el audio.");
 
     const id = crypto.randomBytes(24).toString("base64url");
     await fsp.mkdir(audioDir, { recursive: true });
@@ -126,38 +106,17 @@ export function mountMcp(app: Express, d: Deps): void {
       "generate_speech",
       {
         description: "Genera audio de voz (TTS) a partir de un texto con una voz de Gemini. Devuelve un enlace de descarga WAV.",
-        inputSchema: {
-          text: z.string().min(1).max(5000).describe("Texto a locutar"),
-          voice: z.enum(VOICES).default("Kore").describe("Voz"),
-          style: z.string().max(500).optional().describe("Estilo o tono de la locución (opcional)"),
-          lite: z.boolean().default(false).describe("Usar el modelo Lite (más rápido y económico)"),
-        },
+        inputSchema: speechShape,
       },
-      ({ text, voice, style, lite }, extra) =>
-        synth(uidOf(extra), {
-          mode: "single",
-          model: lite ? "gemini-3.8-flash-lite-tts" : "gemini-3.8-flash-tts",
-          text,
-          voiceName: voice,
-          style: style ?? "",
-        })
+      (input, extra) => synth(uidOf(extra), speechBody(input))
     );
     server.registerTool(
       "generate_dialogue",
       {
         description: "Genera un diálogo de varias voces con Gemini. Devuelve un enlace de descarga WAV.",
-        inputSchema: {
-          speakers: z.array(z.object({ speaker: z.string().min(1).max(40), voice: z.enum(VOICES), style: z.string().max(500).optional() })).min(1).max(8),
-          lines: z.array(z.object({ speaker: z.string().min(1).max(40), text: z.string().min(1).max(5000) })).min(1).max(200),
-        },
+        inputSchema: dialogueShape(),
       },
-      ({ speakers, lines }, extra) =>
-        synth(uidOf(extra), {
-          mode: "dialogue",
-          model: "gemini-3.8-flash-tts",
-          speakers: speakers.map((s) => ({ speaker: s.speaker, voiceName: s.voice, style: s.style ?? "" })),
-          lines,
-        })
+      (input, extra) => synth(uidOf(extra), dialogueBody(input))
     );
     return server;
   }

@@ -17,6 +17,7 @@ import {
   writeFileAtomic,
 } from "./server/userData.ts";
 import { mountMcp } from "./server/mcpServer.ts";
+import { mountPublicApi } from "./server/publicApi.ts";
 import { assertSafePublicUrl, installOutboundGuard, safeFetchPublic } from "./server/netSafety.ts";
 import {
   GradioEndpointMeta,
@@ -1524,8 +1525,9 @@ async function startServer() {
 
   if (VAULT_SECRET) {
     mountMcp(app, { requireVerifiedAuth, consumeRateLimit, ttsGenerateHandler, dataDir: DATA_DIR, vaultSecret: VAULT_SECRET, publicUrl: PUBLIC_URL });
+    mountPublicApi(app, { requireVerifiedAuth, userRateLimiter, consumeRateLimit, ttsGenerateHandler, dataDir: DATA_DIR, vaultSecret: VAULT_SECRET });
   } else {
-    console.warn("[MCP] VAULT_SECRET no definido: el servidor MCP queda desactivado.");
+    console.warn("[MCP] VAULT_SECRET no definido: el servidor MCP y la API pública (/api/v1) quedan desactivados.");
   }
 
   app.all("/api/*", (_req, res) => {
