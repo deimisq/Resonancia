@@ -231,7 +231,7 @@ export const OpenSourceConfigModal: React.FC<OpenSourceConfigModalProps> = ({
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed">
             <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <span>
-              Tus tokens personales (<span className="font-mono">hf_...</span> o Bearer) se guardan solo en la sesión actual del navegador (<span className="font-mono">sessionStorage</span>) y nunca se escriben en Firestore.
+              Tus tokens personales (<span className="font-mono">hf_...</span> o Bearer) nunca se guardan en Firestore. Si <strong>Recordar en todos mis dispositivos</strong> está activado en la ventana de tu clave de Gemini (lo está por defecto), se guardan cifrados en el servidor; si no, solo en esta sesión del navegador.
             </span>
           </div>
 

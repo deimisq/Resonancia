@@ -1,5 +1,10 @@
 # Historial de Versiones — Resonancia
 
+## [1.7.2] - 2026-12-23 - Privacidad y pérdida de datos
+- **Cierre de sesión**: el espacio de trabajo se limpia por completo; antes, el guion, los diálogos y los audios por frases seguían visibles para la siguiente cuenta en la misma pestaña. Avisa si hay audios sin guardar.
+- **Audios generados**: si el navegador no puede guardar una toma, se muestra igualmente y se avisa para descargarla; también se detectan los fallos al confirmar la escritura.
+- **Textos de privacidad**: la app explica dónde se guardan realmente las claves y los audios.
+
 ## [1.7.1] - 2026-12-23 - Endurecimiento del servidor
 - **Anti-SSRF**: el guard de salida también bloquea IPs privadas literales; antes, un endpoint Gradio externo podía redirigir al servidor hacia la red local.
 - **Estabilidad**: un fallo de disco al guardar o borrar audios y ajustes responde `500` en vez de detener el proceso.

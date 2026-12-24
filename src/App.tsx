@@ -421,25 +421,22 @@ export default function App() {
       });
 
     let activeAuthCycle = 0;
+    let signedInUid = "";
 
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       const cycleId = ++activeAuthCycle;
 
+      if (signedInUid && nextUser?.uid !== signedInUid) {
+        // Reload so no script, audio or in-flight request of this account reaches the next one.
+        sessionStorage.removeItem(getSessionKeyStorageId(signedInUid));
+        sessionStorage.removeItem(getSessionHfTokenStorageId(signedInUid));
+        sessionStorage.removeItem(getSessionEndpointTokenStorageId(signedInUid));
+        window.location.reload();
+        return;
+      }
+
       if (!nextUser) {
-        batchCancelRef.current = true;
-        auditionCacheRef.current = {};
-        if (auditionAudioRef.current) {
-          auditionAudioRef.current.pause();
-        }
         setUser(null);
-        setUserApiKey("");
-        setHfToken("");
-        setEndpointToken("");
-        setOpenSourceConfig(DEFAULT_OPENSOURCE_CONFIG);
-        setCustomVoices([]);
-        setLibraryTakes([]);
-        setCurrentTake(null);
-        setErrorMessage(null);
         setAuthReady(true);
         return;
       }
@@ -453,6 +450,7 @@ export default function App() {
         }
         return;
       }
+      signedInUid = nextUser.uid;
 
       let savedSessionKey =
         sessionStorage.getItem(getSessionKeyStorageId(nextUser.uid)) || "";
@@ -757,23 +755,14 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    if (user) {
-      sessionStorage.removeItem(getSessionKeyStorageId(user.uid));
-      sessionStorage.removeItem(getSessionHfTokenStorageId(user.uid));
-      sessionStorage.removeItem(getSessionEndpointTokenStorageId(user.uid));
+    const losesAudio = isGenerating || isGeneratingBatch || phrases.some((p) => p.audioBase64);
+    if (
+      losesAudio &&
+      !window.confirm("Los audios de «Por frases» y los que se estén generando se perderán al cerrar sesión. ¿Continuar?")
+    ) {
+      return;
     }
-    batchCancelRef.current = true;
-    auditionCacheRef.current = {};
-    if (auditionAudioRef.current) {
-      auditionAudioRef.current.pause();
-    }
-    setUserApiKey("");
-    setHfToken("");
-    setEndpointToken("");
-    setLibraryTakes([]);
-    setCurrentTake(null);
-    setErrorMessage(null);
-    await signOutUser();
+    await signOutUser(); // the auth listener clears the workspace
   };
 
   const pushSecrets = (u: User, vault: VaultData) => {
@@ -1344,12 +1333,18 @@ export default function App() {
         favorite: false,
       };
 
-      await saveAudioTake(newTake);
-      saveTakeMetadataToFirestore(user.uid, newTake).catch(console.error);
-      uploadTakeAudio(user, newTake).catch(console.error); // cross-device copy; local copy already saved
+      // Show it before saving: a storage failure must not discard audio already paid for.
       setCurrentTake(newTake);
       setLibraryTakes((prev) => [newTake, ...prev]);
       setTakeTitle(""); // next take derives its own title from its text
+      saveTakeMetadataToFirestore(user.uid, newTake).catch(console.error);
+      uploadTakeAudio(user, newTake).catch(console.error); // cross-device copy
+      await saveAudioTake(newTake).catch((error) => {
+        console.error(error);
+        setErrorMessage(
+          "El audio se generó, pero no se pudo guardar en este navegador (puede faltar espacio). Descárgalo ahora para no perderlo."
+        );
+      });
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Ocurrió un error al generar el audio."
@@ -2036,7 +2031,7 @@ export default function App() {
                   2. Clave API personal (BYOK)
                 </h2>
                 <p>
-                  Tu clave de Google AI Studio permanece solo en la sesión activa del navegador y nunca se almacena en la base de datos ni se comparte con terceros.
+                  Tu clave de Google AI Studio nunca se guarda en Firestore. Tú decides si se recuerda en tus dispositivos: en ese caso se guarda cifrada en el servidor de Resonancia; si no, solo en la sesión del navegador.
                 </p>
               </div>
             </div>

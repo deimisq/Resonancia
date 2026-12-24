@@ -62,9 +62,10 @@ export async function saveAudioTake(take: AudioTake): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
-    const request = store.put(take);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    store.put(take);
+    // Only the commit guarantees it was stored: a full disk can abort after the put succeeds.
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -119,9 +120,9 @@ export async function saveCustomVoice(voice: CustomVoiceProfile): Promise<void> 
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(CUSTOM_VOICES_STORE, "readwrite");
     const store = tx.objectStore(CUSTOM_VOICES_STORE);
-    const request = store.put(voice);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    store.put(voice);
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
   });
 }
 
